@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Эфирные масла — помощник</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f7d5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Масла">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--tx:#111;--mut:#6b6b73;--line:#e2e2e8;--red:#c8201a;--green:#2f7d5e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0f12;--card:#1c1c22;--tx:#ececf0;--mut:#9a9aa3;--line:#2c2c34;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+#app{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 90px)}
+h1{font-size:22px;margin:6px 2px 12px}
+.search,.pw{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--tx);font:inherit;margin-bottom:12px}
+.item{display:block;width:100%;text-align:center;padding:14px 12px;margin:0 0 8px;background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;text-decoration:none;font-weight:600}
+.item:active{opacity:.6}
+.note,.empty{color:var(--mut);font-size:13px;text-align:center;margin:14px 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.card h2{font-size:19px;margin:0 0 12px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px);background:linear-gradient(transparent,var(--bg) 35%)}
+.back{display:block;max-width:720px;margin:0 auto;text-align:center;padding:14px;border-radius:12px;background:var(--red);color:#fff;font-weight:700;text-decoration:none}
+.gate{margin-top:18vh;text-align:center}
+.btn{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font:inherit;font-weight:700}
+.rem{display:flex;gap:8px;align-items:center;justify-content:center;color:var(--mut);font-size:14px;margin:0 0 14px}
+.err{color:var(--red);min-height:22px;margin-bottom:8px;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="data.enc.js"></script>
+<script>
+const app=document.getElementById('app'),KEY='oils_pw';
+let D=[],idx=[],q='',scroll=0;
+const plain=h=>h.replace(/<[^>]+>/g,'').toLowerCase();
+
+async function decrypt(pw){
+  const b=Uint8Array.from(atob(window.ENC),c=>c.charCodeAt(0));
+  const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b.slice(0,16),iterations:300000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},key,b.slice(28));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function gate(msg){
+  app.innerHTML='<div class="gate"><h1>Введите пароль</h1><input class="pw" id="pw" type="password" autocomplete="current-password" placeholder="Пароль"><div class="err" id="err"></div><label class="rem"><input type="checkbox" id="rem"> Запомнить на этом устройстве</label><button class="btn" id="go">Войти</button></div>';
+  const pw=document.getElementById('pw'),err=document.getElementById('err');
+  err.textContent=msg||'';
+  const go=async()=>{
+    err.textContent='';
+    try{
+      const v=pw.value.trim();
+      D=await decrypt(v);
+      try{if(document.getElementById('rem').checked)localStorage.setItem(KEY,v)}catch(e){}
+      start();
+    }catch(e){err.textContent='Неверный пароль'}
+  };
+  document.getElementById('go').onclick=go;
+  pw.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+  pw.focus();
+}
+function items(){
+  const f=q.trim().toLowerCase(),r=[];
+  D.forEach((s,i)=>{if(!f||idx[i].includes(f))r.push(`<a class="item" href="#${i}">${s.title}</a>`)});
+  return r.length?r.join(''):'<div class="empty">Ничего не найдено</div>';
+}
+function list(){
+  app.innerHTML='<h1>Выберите симптом или состояние</h1><input class="search" type="search" placeholder="Поиск по симптомам и маслам" value="'+q.replace(/"/g,'&quot;')+'"><div id="l"></div><div class="note">Справочная информация. Не заменяет консультацию врача.</div>';
+  const l=document.getElementById('l');l.innerHTML=items();
+  app.querySelector('input').addEventListener('input',e=>{q=e.target.value;l.innerHTML=items()});
+  window.scrollTo(0,scroll);
+}
+function detail(i){
+  const s=D[i];
+  app.innerHTML=`<div class="card"><h2>${s.title}</h2>${s.text}</div><div class="bar"><a class="back" href="#">Симптомы</a></div>`;
+  window.scrollTo(0,0);
+}
+function route(){
+  const h=location.hash.slice(1),i=parseInt(h,10);
+  if(h!==''&&D[i])detail(i);else list();
+}
+function start(){
+  idx=D.map(s=>(s.title+' '+plain(s.text)).toLowerCase());
+  window.addEventListener('hashchange',()=>{if(location.hash.length>=2)scroll=window.scrollY||scroll;route()});
+  window.addEventListener('scroll',()=>{if(location.hash.length<2)scroll=window.scrollY},{passive:true});
+  route();
+}
+(async()=>{
+  if(!window.ENC){app.innerHTML='<div class="empty">Файл данных не найден. Запустите build.bat и загрузите папку site.</div>';return}
+  let saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}
+  if(saved){try{D=await decrypt(saved);start();return}catch(e){try{localStorage.removeItem(KEY)}catch(_){}}}
+  gate();
+})();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
